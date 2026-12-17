@@ -13,6 +13,8 @@ import { PaymentsApi } from "./modules/payments/api.js";
 import { registerPaymentTools } from "./modules/payments/tools.js";
 import { ChargesApi, ChargesWriteApi } from "./modules/charges/api.js";
 import { registerChargeTools } from "./modules/charges/tools.js";
+import { InsuranceApi } from "./modules/insurance/api.js";
+import { registerInsuranceTools } from "./modules/insurance/tools.js";
 import { EventsApi } from "./modules/events/api.js";
 import { registerEventTools } from "./modules/events/tools.js";
 import { UsersApi } from "./modules/users/api.js";
@@ -61,6 +63,7 @@ export async function createMcpServer(
   registerPropertyTools(server, new PropertiesApi(client), listingsApi, deps);
   registerPaymentTools(server, new PaymentsApi(client), deps);
   registerChargeTools(server, new ChargesApi(client), new ChargesWriteApi(client), deps);
+  registerInsuranceTools(server, new InsuranceApi(client), deps);
   registerEventTools(server, new EventsApi(client), deps);
   registerUserTools(server, new UsersApi(client), deps);
   registerSearchTools(server, new SearchApi(client), deps);
