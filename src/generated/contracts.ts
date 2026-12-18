@@ -299,3 +299,103 @@ export function resolveEntitlements(input: {
     storageLimit,
   };
 }
+
+// contasStep (personal finances). Kept in one region so the product can be
+// lifted out with its own copy if it ever leaves this backend.
+export const FINANCE_ACCOUNT_TYPES = ["current", "savings", "cash", "investment", "other"] as const;
+export type FinanceAccountType = (typeof FINANCE_ACCOUNT_TYPES)[number];
+export const FINANCE_TRANSACTION_KINDS = ["expense", "income", "transfer"] as const;
+export type FinanceTransactionKind = (typeof FINANCE_TRANSACTION_KINDS)[number];
+export const APP_SCOPES = ["casastep", "contas"] as const;
+export type AppScope = (typeof APP_SCOPES)[number];
+// One pool of money categories for every app, scopes says where each appears.
+// casaStep still files payments under PAYMENT_TYPE_CODE; its categories join
+// this pool (scope "casastep") when the two apps start sharing movements.
+export const TRANSACTION_CATEGORIES = [
+  { key: "housing", kind: "expense", scopes: ["contas", "casastep"] },
+  { key: "groceries", kind: "expense", scopes: ["contas"] },
+  { key: "restaurants", kind: "expense", scopes: ["contas"] },
+  { key: "transport", kind: "expense", scopes: ["contas"] },
+  { key: "fuel", kind: "expense", scopes: ["contas"] },
+  { key: "car", kind: "expense", scopes: ["contas"] },
+  { key: "health", kind: "expense", scopes: ["contas"] },
+  { key: "kids", kind: "expense", scopes: ["contas"] },
+  { key: "pets", kind: "expense", scopes: ["contas"] },
+  { key: "leisure", kind: "expense", scopes: ["contas"] },
+  { key: "sports", kind: "expense", scopes: ["contas"] },
+  { key: "travel", kind: "expense", scopes: ["contas"] },
+  { key: "gifts", kind: "expense", scopes: ["contas"] },
+  { key: "clothing", kind: "expense", scopes: ["contas"] },
+  { key: "education", kind: "expense", scopes: ["contas"] },
+  { key: "utilities", kind: "expense", scopes: ["contas", "casastep"] },
+  { key: "insurance", kind: "expense", scopes: ["contas", "casastep"] },
+  { key: "subscriptions", kind: "expense", scopes: ["contas"] },
+  { key: "taxes", kind: "expense", scopes: ["contas", "casastep"] },
+  { key: "credit", kind: "expense", scopes: ["contas", "casastep"] },
+  { key: "business", kind: "expense", scopes: ["contas", "casastep"] },
+  { key: "investments", kind: "expense", scopes: ["contas"] },
+  { key: "other", kind: "expense", scopes: ["contas", "casastep"] },
+  { key: "salary", kind: "income", scopes: ["contas"] },
+  { key: "freelance", kind: "income", scopes: ["contas"] },
+  { key: "rent", kind: "income", scopes: ["contas", "casastep"] },
+  { key: "businessIncome", kind: "income", scopes: ["contas", "casastep"] },
+  { key: "allowance", kind: "income", scopes: ["contas"] },
+  { key: "otherIncome", kind: "income", scopes: ["contas", "casastep"] },
+] as const satisfies readonly { key: string; kind: "expense" | "income"; scopes: readonly AppScope[] }[];
+export type TransactionCategory = (typeof TRANSACTION_CATEGORIES)[number];
+type CategoryKey<K extends TransactionCategory["kind"]> = Extract<TransactionCategory, { kind: K }>["key"];
+const categoriesFor = <K extends TransactionCategory["kind"]>(kind: K, scope: AppScope) =>
+  TRANSACTION_CATEGORIES.filter(
+    (c) => c.kind === kind && (c.scopes as readonly AppScope[]).includes(scope),
+  ).map((c) => c.key) as CategoryKey<K>[];
+export const FINANCE_EXPENSE_CATEGORIES: readonly CategoryKey<"expense">[] = categoriesFor("expense", "contas");
+export type FinanceExpenseCategory = CategoryKey<"expense">;
+export const FINANCE_INCOME_CATEGORIES: readonly CategoryKey<"income">[] = categoriesFor("income", "contas");
+export type FinanceIncomeCategory = CategoryKey<"income">;
+// How a casaStep payment reads in contasStep. The sign of the value picks the
+// side (negative = expense), so each code names both.
+export const PAYMENT_TYPE_CATEGORY: Record<
+  (typeof PAYMENT_TYPE_CODE)[keyof typeof PAYMENT_TYPE_CODE],
+  { expense: FinanceExpenseCategory; income: FinanceIncomeCategory }
+> = {
+  [PAYMENT_TYPE_CODE.electricity]: { expense: "utilities", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.water]: { expense: "utilities", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.internet]: { expense: "utilities", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.gas]: { expense: "utilities", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.electricityGas]: { expense: "utilities", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.leaseRent]: { expense: "housing", income: "rent" },
+  [PAYMENT_TYPE_CODE.credit]: { expense: "credit", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.house]: { expense: "housing", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.cleaning]: { expense: "housing", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.constructionLabors]: { expense: "housing", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.condominium]: { expense: "housing", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.adjustment]: { expense: "other", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.management]: { expense: "business", income: "businessIncome" },
+  [PAYMENT_TYPE_CODE.taxes]: { expense: "taxes", income: "otherIncome" },
+  [PAYMENT_TYPE_CODE.insurance]: { expense: "insurance", income: "otherIncome" },
+};
+/**
+ * casaStep payment types a contasStep movement can be saved as. Empty means
+ * the category has no casaStep equivalent and the movement stays in contasStep.
+ * Incomes are explicit because nearly every type maps back to otherIncome.
+ */
+export function casastepPaymentTypesFor(
+  kind: "expense" | "income",
+  category: string,
+): (typeof PAYMENT_TYPE_CODE)[keyof typeof PAYMENT_TYPE_CODE][] {
+  if (kind === "income") {
+    if (category === "rent") return [PAYMENT_TYPE_CODE.leaseRent];
+    if (category === "businessIncome") return [PAYMENT_TYPE_CODE.management];
+    if (category === "otherIncome") return [PAYMENT_TYPE_CODE.adjustment];
+    return [];
+  }
+  return (Object.keys(PAYMENT_TYPE_CATEGORY) as (keyof typeof PAYMENT_TYPE_CATEGORY)[]).filter(
+    (code) => PAYMENT_TYPE_CATEGORY[code].expense === category,
+  );
+}
+export const FINANCE_GROUP_KINDS = ["personal", "business", "investment", "other"] as const;
+export type FinanceGroupKind = (typeof FINANCE_GROUP_KINDS)[number];
+export const FINANCE_ASSET_TYPES = ["car", "watch", "property", "other"] as const;
+export type FinanceAssetType = (typeof FINANCE_ASSET_TYPES)[number];
+export const FINANCE_DEBT_TYPES = ["mortgage", "personal", "car", "card", "other"] as const;
+export type FinanceDebtType = (typeof FINANCE_DEBT_TYPES)[number];
