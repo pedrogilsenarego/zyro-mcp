@@ -62,6 +62,11 @@ export function registerFinanceTools(server: McpServer, api: FinanceApi, deps: T
       accountId: z.string().nullable().optional().describe("From list_finance_accounts."),
       toAccountId: z.string().nullable().optional().describe("Transfers only."),
       groupId: z.string().nullable().optional().describe("Business, from list_finance_groups."),
+      unitId: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("House inside the business: one of the group's linkedPropertyIds."),
       note: z.string().nullable().optional(),
     },
     { title: "Record finance transaction", readOnlyHint: false, destructiveHint: false, openWorldHint: false },

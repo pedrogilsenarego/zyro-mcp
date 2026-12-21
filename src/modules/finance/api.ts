@@ -9,6 +9,7 @@ export type FinanceTransactionInput = {
   accountId?: string | null;
   toAccountId?: string | null;
   groupId?: string | null;
+  unitId?: string | null;
   note?: string | null;
 };
 
