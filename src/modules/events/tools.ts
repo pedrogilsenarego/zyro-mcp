@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { ToolDeps } from "../deps.js";
 import { authedHandler, text, errorText } from "../toolkit.js";
-import { EventsApi } from "./api.js";
+import { EventsApi, type LeaseUpdate } from "./api.js";
 import { EVENT_TYPES } from "../../generated/contracts.js";
 
 export function registerEventTools(
@@ -14,7 +14,8 @@ export function registerEventTools(
     "list_events",
     "List a property's portfolio events — leases, and the payable obligations " +
       "IMI ('tax_imi'), condominium and credit. Each event has { type, " +
-      "startDate, endDate, propertyId, unitId, summary }, and obligation events " +
+      "startDate, endDate, propertyId, unitId, summary }; leases carry lease: { " +
+      "rentValue, depositAmount, autoRenew, renewalMonths, periodStart }, and obligation events " +
       "also carry obligation: { amount, fraction (the installment, e.g. IMI " +
       "'1/2' or condominium '3/12'), paid }. Use this to answer 'is condominium " +
       "/ IMI set and paid': an obligation is 'set' if such an event exists, and " +
@@ -56,6 +57,59 @@ export function registerEventTools(
         )}`,
       );
     }),
+  );
+
+  server.tool(
+    "update_lease",
+    "Update a lease event: its dates, rent, deposit and renewal terms. Use it " +
+      "to bring a lease in line with the signed contract. The eventId comes " +
+      "from list_events (type 'lease') — never guess it. Send only the fields " +
+      "that change.\n\n" +
+      "Renewal (Portuguese Civil Code art. 1096/1097): a fixed-term lease renews " +
+      "automatically unless the contract says otherwise, so autoRenew is true by " +
+      "default. Set it false when the contract excludes renewal or is for a " +
+      "transitory purpose (students, temporary work). renewalMonths is the " +
+      "renewal length the contract states; null means the legal default (the " +
+      "term, at least 36 months). endDate is the inclusive last day of the " +
+      "current period.\n\n" +
+      "Show the user what you read from the contract and the changes before " +
+      "writing. Requires edit access to the property.",
+    {
+      eventId: z.string().min(1).describe("The lease event's id (from list_events)."),
+      startDate: z.string().optional().describe("ISO date the lease starts."),
+      endDate: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("ISO date of the last day of the term; null for no end."),
+      rentValue: z.string().nullable().optional().describe("Monthly rent in euros, e.g. '1650.00'."),
+      depositAmount: z.string().nullable().optional().describe("Deposit in euros."),
+      autoRenew: z.boolean().optional().describe("Whether the lease renews automatically."),
+      renewalMonths: z
+        .number()
+        .int()
+        .positive()
+        .nullable()
+        .optional()
+        .describe("Months per renewal as the contract states; null = legal default."),
+      note: z.string().nullable().optional(),
+    },
+    {
+      title: "Update lease",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    authedHandler(
+      deps,
+      async ({ eventId, ...body }: { eventId: string } & LeaseUpdate, { token }) => {
+        const result = await api.updateLease(eventId, body, token);
+        return result.ok
+          ? text(`Lease ${eventId} updated.\n${result.body}`)
+          : errorText(`Updating the lease failed (status ${result.status}): ${result.body}`);
+      },
+    ),
   );
 
   server.tool(

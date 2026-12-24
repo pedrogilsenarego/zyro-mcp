@@ -33,6 +33,28 @@ export type Obligation = {
   paid: boolean;
 };
 
+export type LeaseSummary = {
+  rentValue: string | null;
+  depositAmount: string | null;
+  rentPeriodicity: string | null;
+  // Renews at the end of each period unless the landlord objects in time.
+  autoRenew: boolean | null;
+  // Months per renewal; null = the legal default (the term, at least 36).
+  renewalMonths: number | null;
+  // Start of the current period once renewed; null = the initial term.
+  periodStart: string | null;
+};
+
+export type LeaseUpdate = {
+  startDate?: string;
+  endDate?: string | null;
+  rentValue?: string | null;
+  depositAmount?: string | null;
+  autoRenew?: boolean;
+  renewalMonths?: number | null;
+  note?: string | null;
+};
+
 export type EventSummary = {
   id: string;
   type: string | null;
@@ -45,6 +67,8 @@ export type EventSummary = {
   // Present only for obligation events (tax_imi / condominium / credit).
   // null for lease / airbnb_reservation / labors.
   obligation: Obligation | null;
+  // Present only for lease events.
+  lease: LeaseSummary | null;
 };
 
 export type ListEventsResult =
@@ -104,6 +128,19 @@ export class EventsApi {
     );
   }
 
+  updateLease(
+    eventId: string,
+    body: LeaseUpdate,
+    accessToken: string,
+  ): Promise<BackendResult> {
+    return this.client.request(`/portfolio-events/${encodeURIComponent(eventId)}`, {
+      method: "PATCH",
+      accessToken,
+      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   markEventUnpaid(
     eventId: string,
     accessToken: string,
@@ -136,6 +173,20 @@ function toObligation(
   };
 }
 
+function toLease(row: Record<string, unknown>, type: string | null): LeaseSummary | null {
+  if (type !== "lease" || !row.lease || typeof row.lease !== "object") return null;
+  const l = row.lease as Record<string, unknown>;
+  const str = (v: unknown) => (v == null ? null : String(v));
+  return {
+    rentValue: str(l.rentValue),
+    depositAmount: str(l.depositAmount),
+    rentPeriodicity: str(l.rentPeriodicity),
+    autoRenew: typeof l.autoRenew === "boolean" ? l.autoRenew : null,
+    renewalMonths: typeof l.renewalMonths === "number" ? l.renewalMonths : null,
+    periodStart: str(l.periodStart),
+  };
+}
+
 function toEvents(body: string): EventSummary[] {
   let parsed: unknown;
   try {
@@ -162,6 +213,7 @@ function toEvents(body: string): EventSummary[] {
       summary: str(r.summary),
       description: str(r.description),
       obligation: toObligation(r, type),
+      lease: toLease(r, type),
     };
   });
 }

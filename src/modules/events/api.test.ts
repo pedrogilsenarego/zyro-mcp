@@ -48,7 +48,7 @@ const BY_PORTFOLIO = {
       imi: null,
       condominium: null,
       credit: null,
-      lease: { id: "l-1" },
+      lease: { id: "l-1", rentValue: "900.00", depositAmount: "900.00", rentPeriodicity: "month", autoRenew: true, renewalMonths: null, periodStart: null },
     },
   ],
   count: 2,
@@ -70,6 +70,29 @@ test("listEvents flattens obligation sub-records and leaves lease obligation nul
   });
   const lease = result.events.find((e) => e.id === "ev-lease")!;
   assert.equal(lease.obligation, null);
+  assert.deepEqual(lease.lease, {
+    rentValue: "900.00",
+    depositAmount: "900.00",
+    rentPeriodicity: "month",
+    autoRenew: true,
+    renewalMonths: null,
+    periodStart: null,
+  });
+  assert.equal(imi.lease, null);
+});
+
+test("updateLease PATCHes only the fields given", async () => {
+  const calls: { path: string; init: { method?: string; body?: string } }[] = [];
+  const api = new EventsApi({
+    request: async (path: string, init: { method?: string; body?: string }) => {
+      calls.push({ path, init });
+      return { ok: true, status: 200, body: "{}" };
+    },
+  } as never);
+  await api.updateLease("ev 1", { autoRenew: false, renewalMonths: null }, "tok");
+  assert.equal(calls[0].path, "/portfolio-events/ev%201");
+  assert.equal(calls[0].init.method, "PATCH");
+  assert.deepEqual(JSON.parse(calls[0].init.body!), { autoRenew: false, renewalMonths: null });
 });
 
 test("listEvents with a portfolioId hits the by-portfolio endpoint (no date window)", async () => {
